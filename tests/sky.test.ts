@@ -14,6 +14,7 @@ import {
   groundTrack,
   loadSnapshot,
   propagateRecord,
+  reviewedSnapshot as bundledSnapshot,
   validateOmm,
   type OmmRecord,
 } from '../src/sky/satellites';
@@ -255,7 +256,8 @@ describe('privacy and layout', () => {
 
 describe('open data funnel', () => {
   test('space and earth records come from the bundled open snapshots', () => {
-    const sky = skyCatalog(cityObserver(cities.la), new Date('2026-10-30T12:00:00.000Z'));
+    // Use the snapshot's own download time so refreshed satellite data keeps this check meaningful.
+    const sky = skyCatalog(cityObserver(cities.la), new Date(bundledSnapshot.fetchedAtUtc));
     const iss = sky.find((entity) => entity.id === 'norad-25544');
     const jupiter = sky.find((entity) => entity.id === 'jupiter');
     if (!iss || !jupiter) throw new Error('missing sky records');

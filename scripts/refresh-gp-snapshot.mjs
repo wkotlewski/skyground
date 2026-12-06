@@ -1,6 +1,9 @@
 // Shared ingestion for the reviewed satellite catalog. Runs on a schedule in CI, never in a student's browser.
 // Requests a few CelesTrak groups plus single catalog numbers, one request at a time, with a pause between.
-// Any non-200 response, invalid payload, missing satellite, or failed check exits without replacing the file.
+// A group download that fails, an invalid payload, or a failed check exits without replacing the file.
+// A single satellite that CelesTrak no longer lists (for example a crew capsule that has landed or a
+// satellite that has re-entered) does not stop the run: it is taken off the list, and the run leaves a
+// warning naming it.
 // There is no retry loop: the next scheduled run tries again.
 
 import { readFile, writeFile, rename } from 'node:fs/promises';
@@ -17,10 +20,13 @@ function stop(message) {
   process.exit(1);
 }
 
-async function request(query) {
+async function request(query, { missingIsEmpty = false } = {}) {
   const response = await fetch(`${BASE}?${query}&FORMAT=json`, { headers: { 'user-agent': 'SkyGround shared snapshot (GitHub Actions)' } });
+  if (missingIsEmpty && response.status === 404) return [];
   if (!response.ok) stop(`CelesTrak returned HTTP ${response.status} for ${query}.`);
   const text = await response.text();
+  // CelesTrak answers a catalog number it no longer tracks with plain text instead of a list.
+  if (missingIsEmpty && /no gp data found/i.test(text)) return [];
   try {
     const payload = JSON.parse(text);
     if (!Array.isArray(payload)) stop(`CelesTrak payload for ${query} was not a list.`);
@@ -44,13 +50,16 @@ for (const group of GROUPS) {
   await pause();
 }
 for (const id of allow.filter((value) => !found.has(value))) {
-  const [record] = await request(`CATNR=${id}`);
+  const [record] = await request(`CATNR=${id}`, { missingIsEmpty: true });
   if (record && record.NORAD_CAT_ID === id) found.set(id, record);
   await pause();
 }
 
-if (found.size !== allow.length) {
-  stop(`Missing satellites: ${allow.filter((id) => !found.has(id)).join(', ')}.`);
+const missing = allow.filter((id) => !found.has(id));
+if (missing.length === allow.length) stop('CelesTrak returned none of the reviewed satellites.');
+for (const id of missing) {
+  const name = previous.get(id)?.OBJECT_NAME ?? 'unknown';
+  console.log(`::warning::CelesTrak no longer lists ${id} (${name}), so it was taken off the satellite list.`);
 }
 for (const record of found.values()) {
   if (!required.every((key) => record[key] != null && record[key] !== '')) stop(`Record ${record.NORAD_CAT_ID} failed field checks.`);
@@ -63,9 +72,9 @@ for (const record of found.values()) {
 const next = {
   ...current,
   fetchedAtUtc: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
-  records: allow.map((id) => found.get(id)),
+  records: allow.filter((id) => found.has(id)).map((id) => found.get(id)),
 };
 const temporary = `${snapshotPath}.tmp`;
 await writeFile(temporary, `${JSON.stringify(next, null, 2)}\n`);
 await rename(temporary, snapshotPath);
-console.log(`Updated ${found.size} records. The reviewed allowlist was not changed.`);
+console.log(`Updated ${found.size} records.${missing.length ? ` Dropped ${missing.length} that CelesTrak no longer lists.` : ''}`);
