@@ -4,7 +4,7 @@
   "query": "GROUP=stations,science,gps-ops,galileo,resource plus CATNR for satellites outside those groups; filtered to the reviewed allowlist",
   "sourceUrl": "https://celestrak.org/NORAD/elements/gp.php",
   "format": "GP-JSON-OMM",
-  "fetchedAtUtc": "2026-12-07T22:08:51Z",
+  "fetchedAtUtc": "2026-12-07T23:51:50Z",
   "reviewedAtUtc": "2026-10-30T21:35:00Z",
   "reviewNote": "Allowlist of 26 satellites chosen to compare low, medium, geostationary, and highly elliptical orbits. The daily refresh keeps this allowlist and replaces elements only when every record passes checks.",
   "policy": "Shared snapshot only. Do not request CelesTrak from each student's browser. Do not automatically retry this provider after an error.",
